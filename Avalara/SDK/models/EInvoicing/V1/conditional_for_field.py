@@ -35,6 +35,7 @@ import json
 
 from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from typing import Any, ClassVar, Dict, List, Optional
+from Avalara.SDK.models.EInvoicing.V1.required_when_field import RequiredWhenField
 from typing import Optional, Set
 from typing_extensions import Self
 
@@ -43,7 +44,7 @@ class ConditionalForField(BaseModel):
     Mandates for which this field is conditional
     """ # noqa: E501
     country_mandate: Optional[StrictStr] = Field(default=None, alias="countryMandate")
-    required_when: Optional[List[Dict[str, Any]]] = Field(default=None, description="Array of scenarios which describe when a particular field is conditional for a country mandate", alias="requiredWhen")
+    required_when: Optional[List[RequiredWhenField]] = Field(default=None, description="Array of scenarios which describe when a particular field is conditional for a country mandate", alias="requiredWhen")
     __properties: ClassVar[List[str]] = ["countryMandate", "requiredWhen"]
 
     model_config = ConfigDict(
