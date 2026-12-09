@@ -618,6 +618,12 @@ class Configuration(object):
                 'key': 'Authorization',
                 'value': self.get_oauth2_access_token(required_scopes),
             }
+        # Endpoints look auth up by the security scheme names in their spec, which differ
+        # per service (CrossBorder names its schemes bearerAuth and licenseKey).
+        if 'Bearer' in auth:
+            auth['bearerAuth'] = auth['Bearer']
+        if 'BasicAuth' in auth:
+            auth['licenseKey'] = auth['BasicAuth']
         return auth
 
     def is_null_or_empty(self, value):
