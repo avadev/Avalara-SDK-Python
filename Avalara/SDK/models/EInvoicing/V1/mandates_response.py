@@ -35,6 +35,7 @@ import json
 
 from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr
 from typing import Any, ClassVar, Dict, List, Optional, Union
+from Avalara.SDK.models.EInvoicing.V1.mandate import Mandate
 from typing import Optional, Set
 from typing_extensions import Self
 
@@ -44,7 +45,7 @@ class MandatesResponse(BaseModel):
     """ # noqa: E501
     recordset_count: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, description="Total count of results", alias="@recordsetCount")
     next_link: Optional[StrictStr] = Field(default=None, alias="@nextLink")
-    value: Optional[List[Dict[str, Any]]] = Field(default=None, description="Mandates schema")
+    value: Optional[List[Mandate]] = Field(default=None, description="Mandates schema")
     __properties: ClassVar[List[str]] = ["@recordsetCount", "@nextLink", "value"]
 
     model_config = ConfigDict(

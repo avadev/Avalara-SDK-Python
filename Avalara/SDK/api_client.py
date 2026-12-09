@@ -35,6 +35,7 @@ import re
 import typing
 from urllib.parse import quote
 from urllib3.fields import RequestField
+from pydantic import BaseModel, ValidationError
 
 
 from Avalara.SDK import rest
@@ -54,6 +55,32 @@ from Avalara.SDK.model_utils import (
     none_type,
     validate_and_convert_types,
 )
+
+
+def _is_pydantic_model(tp):
+    return isinstance(tp, type) and issubclass(tp, BaseModel)
+
+
+def _contains_pydantic_model(tp):
+    """True if tp is a pydantic model class, or a typing generic (List[X], Dict[str, X]) wrapping one."""
+    if _is_pydantic_model(tp):
+        return True
+    return any(_contains_pydantic_model(arg) for arg in typing.get_args(tp))
+
+
+def _to_pydantic(data, tp):
+    """Builds tp (a pydantic model class, or List[...] / Dict[str, ...] of one) from decoded JSON."""
+    if _is_pydantic_model(tp):
+        if data is None:
+            return None
+        return tp.from_dict(data) if hasattr(tp, "from_dict") else tp.model_validate(data)
+    origin = typing.get_origin(tp)
+    args = typing.get_args(tp)
+    if origin is list and isinstance(data, list) and args:
+        return [_to_pydantic(item, args[0]) for item in data]
+    if origin is dict and isinstance(data, dict) and len(args) == 2:
+        return {key: _to_pydantic(val, args[1]) for key, val in data.items()}
+    return data
 
 
 class ApiClient(object):
@@ -366,6 +393,10 @@ class ApiClient(object):
                 key: cls.sanitize_for_serialization(val)
                 for key, val in obj.items()
             }
+        if isinstance(obj, BaseModel):
+            # Generated pydantic models: to_dict() emits the JSON (camelCase) keys
+            # and folds additional_properties back into the top level.
+            return cls.sanitize_for_serialization(obj.to_dict())
         raise ApiValueError(
             'Unable to prepare type {} for serialization'.format(
                 obj.__class__.__name__
@@ -407,6 +438,22 @@ class ApiClient(object):
             received_data = json.loads(response.data)
         except ValueError:
             received_data = response.data
+
+        # Opt-in: build the generated pydantic models instead of returning plain dicts.
+        if getattr(self.configuration, "return_models", False):
+            model_type = next(
+                (tp for tp in response_type if _contains_pydantic_model(tp)), None
+            )
+            if model_type is not None:
+                try:
+                    return _to_pydantic(received_data, model_type)
+                except ValidationError as e:
+                    raise ApiValueError(
+                        "Response could not be deserialized into {}: {}. Leave "
+                        "Configuration(return_models=False) to receive the raw "
+                        "response as a dict instead.".format(getattr(model_type, "__name__", model_type), e),
+                        path_to_item=['received_data'],
+                    ) from e
 
         # store our data under the key of 'received_data' so users have some
         # context if they are deserializing a string and the data type is wrong
@@ -566,7 +613,6 @@ class ApiClient(object):
     ):
         """Makes the HTTP request using RESTClient."""
         if method == "GET":
-            print(headers)
             return self.rest_client.GET(
                 url,
                 query_params=query_params,
@@ -787,7 +833,6 @@ class ApiClient(object):
             auth_setting = self.configuration.auth_settings(
                 required_scopes
             ).get(auth)
-            print(auth)
             if auth_setting:
                 if auth_setting['in'] == 'cookie':
                     headers['Cookie'] = auth_setting['value']

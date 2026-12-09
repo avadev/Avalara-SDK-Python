@@ -107,6 +107,12 @@ class Configuration(object):
           The validation of enums is performed for variables with defined enum values before.
         :param ssl_ca_cert: str - the path to a file of concatenated CA certificates
           in PEM format
+        :param return_models: Boolean, default False. By default responses are returned
+          as the decoded JSON (plain dicts/lists keyed by the API's camelCase property
+          names). Set to True to get the generated model objects instead (e.g.
+          ClassificationResponse, with snake_case attributes). Models are validated
+          strictly against the API spec, so a response that does not match its spec
+          raises ApiValueError.
 
         :Example:
 
@@ -160,6 +166,12 @@ class Configuration(object):
     A1099_SERVICE_QA_URL = 'https://api-ava1099.gamma.qa.us-west-2.aws.avalara.io'
     A1099_SERVICE_DEV_URL = 'https://api-ava1099.gamma.dev.us-west-2.aws.avalara.io'
 
+    # Official URL of Cross-Border Trade Service (Production by Environment)
+    CROSSBORDER_SERVICE_PRODUCTION_URL = 'https://trade.api.avalara.com'
+    CROSSBORDER_SERVICE_SANDBOX_URL = 'https://trade.api.sbx.avalara.com'
+    CROSSBORDER_SERVICE_QA_URL = 'https://trade.api.qa.avalara.io'
+    CROSSBORDER_SERVICE_DEV_URL = 'https://trade.api.dev.avalara.io'
+
     def __init__(
         self,
         api_key=None,
@@ -178,6 +190,7 @@ class Configuration(object):
         client_secret=None,
         device_code=None,
         test_base_path=None,
+        return_models=False,
     ):
         """Constructor"""
         self.__ENVIRONMENT_PROD = "production"
@@ -240,6 +253,9 @@ class Configuration(object):
         self.device_code = device_code
 
         self.discard_unknown_keys = discard_unknown_keys
+        """Return responses as generated model objects instead of plain dicts
+        """
+        self.return_models = return_models
         self.disabled_client_side_validations = (
             disabled_client_side_validations
         )
@@ -329,7 +345,7 @@ class Configuration(object):
     def get_base_path(self, microservice="none"):
         """Returns base URL for specified operation based on server settings and microservice
         
-        :param microservice: Microservice name (EInvoicing, A1099, or none)
+        :param microservice: Microservice name (EInvoicing, A1099, CrossBorder, or none)
         :return: Base URL for the microservice
         """
         environment = self.environment.lower() if self.environment else ""
@@ -363,8 +379,21 @@ class Configuration(object):
                 return self.test_base_path
             else:
                 raise ApiValueError('Environment not configured correctly, Acceptable values are "production", "sandbox", "qa", "dev", and "test".')
+        elif microservice == "CrossBorder":
+            if environment == "production":
+                return self.CROSSBORDER_SERVICE_PRODUCTION_URL
+            elif environment == "sandbox":
+                return self.CROSSBORDER_SERVICE_SANDBOX_URL
+            elif environment == "qa":
+                return self.CROSSBORDER_SERVICE_QA_URL
+            elif environment == "dev":
+                return self.CROSSBORDER_SERVICE_DEV_URL
+            elif environment == "test":
+                return self.test_base_path
+            else:
+                raise ApiValueError('Environment not configured correctly, Acceptable values are "production", "sandbox", "qa", "dev", and "test".')
         elif microservice == "none":
-            raise ApiValueError('Microservice not configured correctly, Acceptable values are "EInvoicing", "A1099", and "none".')
+            raise ApiValueError('Microservice not configured correctly, Acceptable values are "EInvoicing", "A1099", "CrossBorder", and "none".')
 
     def get_avalara_oauth_api_environment(self, env):
         avalara_environment = None
@@ -589,6 +618,12 @@ class Configuration(object):
                 'key': 'Authorization',
                 'value': self.get_oauth2_access_token(required_scopes),
             }
+        # Endpoints look auth up by the security scheme names in their spec, which differ
+        # per service (CrossBorder names its schemes bearerAuth and licenseKey).
+        if 'Bearer' in auth:
+            auth['bearerAuth'] = auth['Bearer']
+        if 'BasicAuth' in auth:
+            auth['licenseKey'] = auth['BasicAuth']
         return auth
 
     def is_null_or_empty(self, value):
@@ -619,7 +654,7 @@ class Configuration(object):
 
     def get_host_from_settings(self, microservice="none"):
         """Gets host URL based on the environment and microservice
-        :param microservice: Microservice name (EInvoicing, A1099, or none)
+        :param microservice: Microservice name (EInvoicing, A1099, CrossBorder, or none)
         :return: URL based on host settings
         """
         return self.get_base_path(microservice)
